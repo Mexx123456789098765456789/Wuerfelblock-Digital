@@ -1,0 +1,507 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digitaler Kniffelblock</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .dice-selection, .hidden {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.8);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .dice-selection-content {
+            background-color: white;
+            padding: 20px;
+            border-radius: 10px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        
+        .dice-item {
+            margin: 10px 0;
+            cursor: pointer;
+            padding: 10px;
+            border-radius: 5px;
+            transition: background-color 0.3s;
+        }
+        
+        .dice-item:hover {
+            background-color: #f0f0f0;
+        }
+        
+        .player-input {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        .category-tooltip {
+            position: absolute;
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            z-index: 100;
+            width: max-content;
+            max-width: 200px;
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto py-8 px-4">
+        <h1 class="text-3xl font-bold text-center mb-8">Würfelblock Digital</h1>
+        
+        <!-- Spieler-Eingabe -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 class="text-xl font-semibold mb-4">Spieler hinzufügen</h2>
+            <div class="flex flex-wrap items-center gap-4">
+                <input type="text" id="playerName" placeholder="Spielername" class="border rounded px-3 py-2 flex-grow">
+                <button id="addPlayerBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded transition">
+                    Spieler hinzufügen
+                </button>
+            </div>
+            
+            <!-- Spieler-Liste -->
+            <div id="playersContainer" class="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Spieler werden hier dynamisch eingefügt -->
+            </div>
+        </div>
+        
+        <!-- Würfel-Kategorien -->
+        <div id="scoreSection" class="bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-semibold mb-4">Punkte vergeben</h2>
+            <div id="categoryContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Kategorien werden dynamisch erstellt -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory Screen Popup -->
+    <div id="victoryScreen" class="dice-selection hidden">
+        <div class="dice-selection-content text-center p-8">
+            <h2 class="text-4xl font-bold mb-6 text-yellow-500">Spiel beendet!</h2>
+            <img src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/e2d3d046-c4c7-42af-952c-60a91ffc08b4.png" alt="Platzierungspodium mit den Spielern" class="mx-auto mb-8 rounded-lg shadow-xl">
+            <div id="winnerList" class="space-y-4 text-xl"></div>
+            <button id="closeVictoryScreen" class="mt-8 bg-yellow-500 hover:bg-yellow-600 text-white px-6 py-3 rounded-lg font-bold text-lg transition">
+                Neues Spiel starten
+            </button>
+        </div>
+    </div>
+    
+    <!-- Würfel-Auswahl Popup -->
+    <div id="diceSelection" class="dice-selection">
+        <div class="dice-selection-content">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="diceSelectionTitle" class="text-xl font-bold"></h3>
+                <button id="closeDiceSelection" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+            </div>
+            <div id="diceSelectionContent">
+                <!-- Würfeloptionen werden hier eingefügt -->
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Spieler-Daten
+        let players = [];
+        
+        // Kniffel-Kategorien mit möglichen Werten
+        const categories = [
+            { 
+                name: "Bonus", 
+                description: "35 Punkte wenn Summe der 1-6er ≥ 63",
+                values: [0, 35] 
+            },
+            { 
+                name: "Einer",
+                description: "Summe aller gewürfelten Einser",
+                values: [0, 1, 2, 3, 4, 5] 
+            },
+            { 
+                name: "Zweier", 
+                description: "Summe aller gewürfelten Zweier",
+                values: [0, 2, 4, 6, 8, 10] 
+            },
+            { 
+                name: "Dreier", 
+                description: "Summe aller gewürfelten Dreier",
+                values: [0, 3, 6, 9, 12, 15] 
+            },
+            { 
+                name: "Vierer", 
+                description: "Summe aller gewürfelten Vierer",
+                values: [0, 4, 8, 12, 16, 20] 
+            },
+            { 
+                name: "Fünfer", 
+                description: "Summe aller gewürfelten Fünfer",
+                values: [0, 5, 10, 15, 20, 25] 
+            },
+            { 
+                name: "Sechser", 
+                description: "Summe aller gewürfelten Sechser",
+                values: [0, 6, 12, 18, 24, 30] 
+            },
+            { 
+                name: "Dreierpasch", 
+                description: "Summe aller Würfel (mindestens 3 gleiche)",
+                values: [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] 
+            },
+            { 
+                name: "Viererpasch", 
+                description: "Summe aller Würfel (mindestens 4 gleiche)",
+                values: [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] 
+            },
+            { 
+                name: "Full House", 
+                description: "2 gleiche und 3 gleiche (25 Punkte)",
+                values: [0, 25] 
+            },
+            { 
+                name: "Kleine Straße", 
+                description: "1-2-3-4 oder 2-3-4-5 oder 3-4-5-6 (30 Punkte)",
+                values: [0, 30] 
+            },
+            { 
+                name: "Große Straße", 
+                description: "1-2-3-4-5 oder 2-3-4-5-6 (40 Punkte)",
+                values: [0, 40] 
+            },
+            { 
+                name: "Kniffel", 
+                description: "5 gleiche Würfel (50 Punkte)",
+                values: [0, 50] 
+            },
+            { 
+                name: "Chance", 
+                description: "Summe aller Würfel",
+                values: [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] 
+            }
+        ];
+        
+        // Aktuelle Auswahl-Daten
+        let currentCategory = null;
+        let currentPlayerId = null;
+        
+        // DOM-Elemente
+        const playerNameInput = document.getElementById('playerName');
+        const addPlayerBtn = document.getElementById('addPlayerBtn');
+        const playersContainer = document.getElementById('playersContainer');
+        const categoryContainer = document.getElementById('categoryContainer');
+        const diceSelection = document.getElementById('diceSelection');
+        const diceSelectionTitle = document.getElementById('diceSelectionTitle');
+        const diceSelectionContent = document.getElementById('diceSelectionContent');
+        const closeDiceSelection = document.getElementById('closeDiceSelection');
+        
+        // Event-Listener
+        addPlayerBtn.addEventListener('click', addPlayer);
+        closeDiceSelection.addEventListener('click', () => {
+            diceSelection.style.display = 'none';
+        });
+        
+        // Spieler hinzufügen
+        function addPlayer() {
+            const name = playerNameInput.value.trim();
+            if (!name) return;
+            
+            const player = {
+                id: Date.now().toString(),
+                name,
+                scores: {}
+            };
+            
+            // Initialisiere alle Kategorien mit 0 Punkten
+            categories.forEach(category => {
+                player.scores[category.name] = 0;
+            });
+            
+            players.push(player);
+            playerNameInput.value = '';
+            renderPlayers();
+            renderCategories();
+        }
+        
+        // Spieler-Liste rendern
+        function renderPlayers() {
+            playersContainer.innerHTML = '';
+            
+            players.forEach(player => {
+                const playerElement = document.createElement('div');
+                playerElement.className = 'player-input bg-gray-50 rounded-lg p-4 shadow-sm border border-gray-200';
+                playerElement.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-bold text-lg">${player.name}</h3>
+                        <button 
+                            data-player-id="${player.id}" 
+                            class="delete-player text-red-500 hover:text-red-700"
+                        >
+                            ×
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-sm">
+                        ${generatePlayerScores(player)}
+                    </div>
+                    <div class="mt-2">
+                        <div>
+                            <span class="font-semibold">Summe der oben:</span> 
+                            ${['Einer', 'Zweier', 'Dreier', 'Vierer', 'Fünfer', 'Sechser'].reduce((sum, cat) => sum + (player.scores[cat] || 0), 0)}
+                        </div>
+                        <div>
+                            <span class="font-semibold">Gesamt:</span> ${calculateTotalScore(player)}
+                        </div>
+                    </div>
+                `;
+                
+                playersContainer.appendChild(playerElement);
+                
+                // Lösch-Button Event hinzufügen
+                playerElement.querySelector('.delete-player').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deletePlayer(player.id);
+                });
+                
+                // Tooltip für Kategorien hinzufügen
+                playerElement.querySelectorAll('.category-score').forEach(el => {
+                    const categoryName = el.dataset.category;
+                    const category = categories.find(c => c.name === categoryName);
+                    
+                    el.addEventListener('mouseover', (e) => {
+                        const tooltip = document.createElement('div');
+                        tooltip.className = 'category-tooltip';
+                        tooltip.textContent = category.description;
+                        document.body.appendChild(tooltip);
+                        
+                        const rect = el.getBoundingClientRect();
+                        tooltip.style.left = `${rect.left}px`;
+                        tooltip.style.top = `${rect.top - tooltip.offsetHeight - 10}px`;
+                        tooltip.style.display = 'block';
+                        
+                        el.dataset.tooltipId = `tooltip-${Date.now()}`;
+                        
+                        el.addEventListener('mouseout', () => {
+                            document.body.removeChild(tooltip);
+                        });
+                    });
+                });
+            });
+        }
+        
+        // Spieler-Punkte in der Übersicht anzeigen
+        function generatePlayerScores(player) {
+            return categories.map(category => {
+                const score = player.scores[category.name];
+                return `<div class="category-score" data-category="${category.name}">
+                    ${category.name}: <span class="font-semibold">${score}</span>
+                </div>`;
+            }).join('');
+        }
+        
+        // Gesamtpunktzahl berechnen
+        function calculateTotalScore(player) {
+            return Object.values(player.scores).reduce((sum, score) => sum + score, 0);
+        }
+        
+        // Spieler löschen
+        function deletePlayer(playerId) {
+            players = players.filter(player => player.id !== playerId);
+            renderPlayers();
+            renderCategories();
+        }
+        
+        // Kategorien rendern
+        function renderCategories() {
+            categoryContainer.innerHTML = '';
+            
+            categories.forEach(category => {
+                const categoryElement = document.createElement('div');
+                categoryElement.className = 'bg-gray-50 rounded-lg p-4 shadow-sm border border-gray-200';
+                categoryElement.innerHTML = `
+                    <h3 class="font-bold text-lg mb-2">${category.name}</h3>
+                    <div class="grid grid-cols-${Math.min(3, category.values.length)} gap-2">
+                        ${category.values.map(value => (
+                            `<button 
+                                class="category-value bg-blue-100 hover:bg-blue-200 rounded px-3 py-1 transition text-sm"
+                                data-value="${value}"
+                                data-category="${category.name}"
+                            >
+                                ${value === 0 ? '—' : value}
+                            </button>`
+                        )).join('')}
+                    </div>
+                `;
+                
+                // Event-Listener für Wert-Buttons hinzufügen
+                categoryElement.querySelectorAll('.category-value').forEach(button => {
+                    button.addEventListener('click', () => {
+                        const playerId = button.dataset.playerId;
+                        if (playerId) {
+                            // Wert wurde bereits ausgewählt - zurücksetzen
+                            resetScore(category.name, playerId);
+                        } else if (players.length > 0) {
+                            // Wert auswählen lassen
+                            showDiceSelection(category);
+                        }
+                    });
+                    
+                    // Markiere bereits ausgewählte Werte
+                    const playerWithScore = players.find(p => p.scores[category.name] === parseInt(button.dataset.value));
+                    if (playerWithScore && parseInt(button.dataset.value) > 0) {
+                        button.className = 'category-value bg-green-100 hover:bg-green-200 rounded px-3 py-1 transition text-sm';
+                        button.dataset.playerId = playerWithScore.id;
+                    }
+                });
+                
+                categoryContainer.appendChild(categoryElement);
+            });
+        }
+        
+        // Würfel-Auswahl anzeigen
+        function showDiceSelection(category) {
+            currentCategory = category;
+            diceSelectionTitle.textContent = category.name;
+            diceSelectionContent.innerHTML = '';
+            
+            // Spieler-Buttons erstellen
+            players.forEach(player => {
+                const playerButton = document.createElement('div');
+                playerButton.className = 'dice-item border border-gray-200 rounded p-3';
+                playerButton.innerHTML = `
+                    <div class="font-semibold">${player.name}</div>
+                    <div class="text-sm text-gray-600">Aktueller Wert: ${player.scores[category.name]}</div>
+                `;
+                
+                playerButton.addEventListener('click', () => {
+                    currentPlayerId = player.id;
+                    showValueSelection();
+                });
+                
+                diceSelectionContent.appendChild(playerButton);
+            });
+            
+            diceSelection.style.display = 'flex';
+        }
+        
+        // Werte-Auswahl anzeigen
+        function showValueSelection() {
+            diceSelectionContent.innerHTML = '';
+            
+            const backButton = document.createElement('div');
+            backButton.className = 'dice-item mb-4 bg-gray-100 hover:bg-gray-200 rounded p-2 text-center font-semibold';
+            backButton.textContent = '← Zurück zur Spieler-Auswahl';
+            backButton.addEventListener('click', () => {
+                showDiceSelection(currentCategory);
+            });
+            diceSelectionContent.appendChild(backButton);
+            
+            // Wert-Buttons grid layout
+            const valuesContainer = document.createElement('div');
+            valuesContainer.className = 'grid grid-cols-3 gap-2';
+            
+            currentCategory.values.forEach(value => {
+                if (value === 0) return; // 0-Wert nicht anzeigen (zum Zurücksetzen)
+                
+                const valueButton = document.createElement('div');
+                valueButton.className = 'dice-item bg-white hover:bg-gray-50 rounded p-3 text-center';
+                
+                if (value === 50 || value === 40 || value === 30 || value === 25) {
+                    valueButton.className += ' border-2 border-yellow-400';
+                    valueButton.innerHTML = `<div class="font-semibold text-yellow-700">${value}</div>`;
+                } else {
+                    valueButton.innerHTML = `<div class="font-semibold">${value}</div>`;
+                }
+                
+                valueButton.addEventListener('click', () => {
+                    updateScore(currentCategory.name, currentPlayerId, value);
+                    diceSelection.style.display = 'none';
+                });
+                
+                valuesContainer.appendChild(valueButton);
+            });
+            
+            diceSelectionContent.appendChild(valuesContainer);
+        }
+        
+        // Punktzahl aktualisieren
+        function updateScore(categoryName, playerId, value) {
+            const player = players.find(p => p.id === playerId);
+            if (player) {
+                player.scores[categoryName] = value;
+                renderPlayers();
+                renderCategories();
+                document.getElementById('scoreSection').style.display = 'block';
+                checkGameCompletion();
+            }
+        }
+
+        // Prüft ob das Spiel beendet ist
+        function checkGameCompletion() {
+            if (players.length === 0) return false;
+            
+            // Prüfe ob alle Spieler alle Kategorien ausgefüllt haben
+            const gameCompleted = players.every(player => {
+                return Object.values(player.scores).every(score => score !== 0);
+            });
+            
+            if (gameCompleted) {
+                showVictoryScreen();
+            }
+            return gameCompleted;
+        }
+
+        // Gewinner-Anzeige
+        function showVictoryScreen() {
+            const victoryScreen = document.getElementById('victoryScreen');
+            const winnerList = document.getElementById('winnerList');
+            
+            // Spieler nach Punktzahl sortieren
+            const sortedPlayers = [...players].sort((a, b) => calculateTotalScore(b) - calculateTotalScore(a));
+            
+            // Gewinnerliste erstellen
+            winnerList.innerHTML = sortedPlayers.map((player, index) => `
+                <div class="flex items-center justify-between p-4 ${index === 0 ? 'bg-yellow-200' : index === 1 ? 'bg-gray-200' : 'bg-amber-100'} rounded-lg">
+                    <div class="font-bold">${index === 0 ? '🥇' : index === 1 ? '🥈' : '🥉'} Platz ${index + 1}: ${player.name}</div>
+                    <div class="font-mono">${calculateTotalScore(player)} Punkte</div>
+                </div>
+            `).join('');
+            
+            victoryScreen.style.display = 'flex';
+        }
+
+        // Event-Listener für Victory Screen schließen
+        document.getElementById('closeVictoryScreen').addEventListener('click', () => {
+            location.reload(); // Seite neu laden für neues Spiel
+        });
+        
+        // Punktzahl zurücksetzen
+        function resetScore(categoryName, playerId) {
+            const player = players.find(p => p.id === playerId);
+            if (player) {
+                player.scores[categoryName] = 0;
+                renderPlayers();
+                renderCategories();
+            }
+        }
+        
+        // Initialisierung
+        renderCategories();
+    </script>
+</body>
+</html>
